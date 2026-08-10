@@ -1,0 +1,71 @@
+# 全局设置
+settings:
+  # 学习阶段，当前激活的阶段（1-6）
+  current_stage: 1
+
+  # 每日学习目标
+  daily:
+    expressions_count: 10        # 每日提取的表达数量
+    quiz_count: 3                 # 每日复述题数量
+
+  # 数据存储
+  data:
+    data_dir: "data"              # 素材存储根目录
+    audio_dir: "data/audio"       # 音频文件
+    transcript_dir: "data/transcripts"  # 转录文本
+    lesson_dir: "data/lessons"   # 课程包（表达、语法、shadowing、quiz）
+
+  # 数据库
+  database:
+    path: "data/trainer.db"       # SQLite 数据库路径
+
+  # LLM 配置（可替换）
+  llm:
+    # 默认 provider: hermes (复用 Hermes 内置凭证，本地验证用)
+    # 支持的 provider: hermes, openai, anthropic, zhipu, local
+    provider: "hermes"
+    hermes:
+      provider_name: "custom:lx"  # Hermes 中的 custom provider 名称
+      model: "glm-5.2"            # Hermes 中配置的模型名
+    openai:
+      api_key: "sk-xxx"           # 替换为你的 key
+      model: "gpt-4o-mini"
+      base_url: "https://api.openai.com/v1"
+    zhipu:
+      api_key: "sk-xxx"
+      model: "glm-4-flash"
+      base_url: "https://open.bigmodel.cn/api/paas/v4"
+    anthropic:
+      api_key: "sk-xxx"
+      model: "claude-3-5-haiku-latest"
+      base_url: "https://api.anthropic.com"
+    local:
+      model: "llama3"
+      base_url: "http://localhost:11434"
+
+  # Whisper 转录配置
+  whisper:
+    # 是否启用 Whisper 转录
+    # 前期阶段优先从素材源获取字幕，获取不到时再启用 Whisper
+    enabled: false
+    # provider: openai_api, faster_whisper_local
+    provider: "faster_whisper_local"
+    openai_api:
+      api_key: "sk-xxx"
+      model: "whisper-1"
+    faster_whisper_local:
+      model_size: "base"          # tiny, base, small, medium, large
+      device: "cpu"                # cpu, cuda
+      compute_type: "int8"         # int8, float16
+
+  # Telegram Bot 配置
+  telegram:
+    token: "8617166816:AAHQuMHemJYydDhgRKCuKMPE6MovagSe3-o"
+    allowed_users: [6010218360]           # 允许的 Telegram user ID
+    proxy: "socks5://127.0.0.1:10808"    # SOCKS5 代理（连接 Telegram API）
+
+  # 代理配置（下载海外素材时使用）
+  proxy:
+    enabled: true
+    http: "http://127.0.0.1:10809"
+    https: "http://127.0.0.1:10809"

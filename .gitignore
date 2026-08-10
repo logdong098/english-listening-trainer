@@ -1,0 +1,25 @@
+# data 目录（运行时生成）
+data/
+audio/
+transcripts/
+lessons/
+*.db
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 环境变量
+.env

@@ -1,0 +1,77 @@
+# 英语听力学习阶段配置
+# 每个阶段定义素材来源、难度目标和推荐数量
+
+stages:
+  stage1:
+    name: "VOA Learning English"
+    goal: "听清楚——适应慢速英语，抓词辨音"
+    level: beginner
+    sources:
+      - type: voa
+        url: "https://learningenglish.voanews.com"
+        feed: "https://learningenglish.voanews.com/rss/"
+        # VOA Learning English RSS (慢速英语)
+    daily_count: 1
+    description: "慢速英语，语速约 90 wpm，适合初级听写训练"
+
+  stage2:
+    name: "BBC Learning English"
+    goal: "听懂正常英语——适应标准语速和英式发音"
+    level: elementary
+    sources:
+      - type: bbc
+        url: "https://www.bbc.co.uk/learningenglish"
+        feed: "https://www.bbc.co.uk/learningenglish/english/features/6-minute-english/rss"
+        # BBC 6 Minute English
+    daily_count: 1
+    description: "中速英语，配有教学讲解，适合过渡到正常语速"
+
+  stage3:
+    name: "CNN 10"
+    goal: "适应自然语速——美式新闻英语"
+    level: intermediate
+    sources:
+      - type: youtube
+        url: "https://www.youtube.com/@cnn10"
+        # CNN 10 每日新闻，10分钟，面向学生
+        playlist: "https://www.youtube.com/playlist?list=PLv134kbrI5Zwv7yEKjZsKbWb6nQqQqQqQ"
+    daily_count: 1
+    description: "自然语速美式英语，约 150 wpm，新闻播报风格"
+
+  stage4:
+    name: "BBC News"
+    goal: "新闻英语——正式书面语体听力"
+    level: upper_intermediate
+    sources:
+      - type: bbc
+        url: "https://www.bbc.co.uk/learningenglish"
+        feed: "https://www.bbc.co.uk/learningenglish/english/features/news-review/rss"
+        # BBC News Review
+    daily_count: 1
+    description: "真实新闻素材，配有词汇讲解"
+
+  stage5:
+    name: "NPR / BBC Podcasts"
+    goal: "长篇听力——适应长时专注和多种口音"
+    level: advanced
+    sources:
+      - type: youtube
+        url: "https://www.youtube.com/@NPR"
+        # NPR 官方频道
+      - type: youtube
+        url: "https://www.youtube.com/@BBCPodcasts"
+        # BBC Podcasts 频道
+    daily_count: 1
+    description: "长篇播客，多主题多口音，训练持续听力"
+
+  stage6:
+    name: "YouTube 原生内容"
+    goal: "日常真实口语——适应非正式、生活化英语"
+    level: master
+    sources:
+      - type: youtube
+        url: "https://www.youtube.com"
+        # 由用户配置订阅频道列表
+        channels: []
+    daily_count: 1
+    description: "原生 YouTube 内容，口语化、俚语、连读丰富"

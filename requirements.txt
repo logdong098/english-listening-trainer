@@ -1,0 +1,22 @@
+# 英语听力训练 - Python 依赖
+
+# Web Scraping / Feed Parsing
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+feedparser>=6.0.10
+
+# YouTube Download
+yt-dlp>=2024.1.0
+
+# LLM SDKs
+openai>=1.0.0
+anthropic>=0.18.0
+
+# Telegram Bot
+python-telegram-bot>=20.7
+
+# Config
+PyYAML>=6.0
+
+# Whisper (可选，后期启用)
+# faster-whisper>=1.0.0
