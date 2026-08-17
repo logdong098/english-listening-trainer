@@ -6,18 +6,25 @@ VOA Learning English 的 RSS 全是直播流，没有可下载的 MP3。
 - 有对话文本（慢速英语，适合初学者）
 """
 import sys, os, re, time, requests
+from pathlib import Path
 from bs4 import BeautifulSoup
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-sys.path.insert(0, os.path.join(os.environ.get("LOCALAPPDATA", ""), "hermes", "hermes-agent"))
-sys.path.insert(0, os.path.join(os.environ.get("LOCALAPPDATA", ""), "hermes", "hermes-agent", "venv", "Lib", "site-packages"))
+PROJECT_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(PROJECT_ROOT))
 
+from src.config import load_config, resolve_path
 from src.fetchers.base import Material
 from src.llm.factory import LLMFactory
 from src.pipeline.pipeline import Pipeline
 from src.storage.database import Database
 
-PROXY = {'http': 'http://127.0.0.1:10809', 'https': 'http://127.0.0.1:10809'}
+CONFIG_PATH = PROJECT_ROOT / "config" / "settings.yaml"
+SETTINGS = load_config(CONFIG_PATH)["settings"]
+PROXY_CONFIG = SETTINGS.get("proxy", {})
+PROXY = {
+    "http": PROXY_CONFIG.get("http", ""),
+    "https": PROXY_CONFIG.get("https", ""),
+} if PROXY_CONFIG.get("enabled") else None
 
 # VOA Let's Learn English Level 2 课程页面
 VOA_LESSONS = [
@@ -29,6 +36,7 @@ VOA_LESSONS = [
 def fetch_voa_lesson(url):
     """从 VOA 课程页面获取音频+文本"""
     resp = requests.get(url, proxies=PROXY, timeout=30, headers={'User-Agent': 'Mozilla/5.0'})
+    resp.raise_for_status()
     soup = BeautifulSoup(resp.text, 'html.parser')
 
     # 提取 MP3
@@ -52,8 +60,6 @@ def fetch_voa_lesson(url):
 
 
 def main():
-    os.chdir(os.path.dirname(os.path.abspath(__file__)))
-
     # 选第一个课程
     url = VOA_LESSONS[0]
     print(f"📡 Fetching: {url}")
@@ -66,7 +72,9 @@ def main():
 
     # 下载音频（带重试）
     title_safe = re.sub(r'[^\w\-]', '_', title)[:80]
-    audio_path = f'data/audio/{title_safe}.mp3'
+    audio_dir = resolve_path(CONFIG_PATH, SETTINGS["data"]["audio_dir"])
+    audio_dir.mkdir(parents=True, exist_ok=True)
+    audio_path = str(audio_dir / f"{title_safe}.mp3")
     print(f"\n⬇️  Downloading audio...")
     for attempt in range(3):
         try:
@@ -98,17 +106,17 @@ def main():
         stage=1,
     )
 
-    llm = LLMFactory(config_path="config/settings.yaml").get_provider()
+    llm = LLMFactory(config_path=str(CONFIG_PATH)).get_provider()
     pipeline = Pipeline(llm)
 
     print(f"\n🔄 Processing...")
     lesson = pipeline.process(material, quiz_count=3)
 
     # 保存
-    lesson_path = lesson.save("data/lessons")
+    lesson_path = lesson.save(str(resolve_path(CONFIG_PATH, SETTINGS["data"]["lesson_dir"])))
     print(f"✅ Lesson saved: {lesson_path}")
 
-    db = Database("data/trainer.db")
+    db = Database(str(resolve_path(CONFIG_PATH, SETTINGS["database"]["path"])))
     db.set_setting('current_stage', '1')
     lesson_id = db.save_lesson(
         title=lesson.title,
@@ -119,6 +127,12 @@ def main():
         transcript_source=lesson.transcript_source,
         status=lesson.status,
     )
+    expressions = [
+        expression
+        for sentence in (lesson.analysis or {}).get("sentences", [])
+        for expression in sentence.get("expressions", [])
+    ]
+    db.save_review_items(lesson_id, expressions)
     print(f"✅ DB saved (ID: {lesson_id}, stage=1)")
 
     # Summary
@@ -134,8 +148,8 @@ def main():
     print(f"  Sentences: {len(sents)}")
     print(f"  Vocabulary: {len(all_vocab)}")
     print(f"  Expressions: {len(all_expr)}")
-    print(f"  Shadowing: {len(lesson.shadowing.get('segments', []))}")
-    print(f"  Quiz: {len(lesson.quiz.get('quizzes', []))}")
+    print(f"  Shadowing: {len((lesson.shadowing or {}).get('segments', []))}")
+    print(f"  Quiz: {len((lesson.quiz or {}).get('quizzes', []))}")
     print(f"\n✅ Done! Send /today in Telegram.")
 
 

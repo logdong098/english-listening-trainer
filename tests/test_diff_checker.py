@@ -94,6 +94,13 @@ def test_accuracy():
     assert result2.accuracy < 1.0, f"Expected <100%, got {result2.accuracy}"
     assert result2.accuracy == 0.6, f"Expected 60%, got {result2.accuracy}"
 
+    # Punctuation and extra learner words must not make an incomplete answer
+    # look perfect or change the denominator.
+    result3 = checker._word_level_diff("one two", "one two extra!")
+    assert result3.accuracy == 1.0
+    result4 = checker._word_level_diff("one two.", "one")
+    assert result4.accuracy == 0.5
+
     print("✅ test_accuracy passed")
 
 

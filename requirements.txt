@@ -14,6 +14,8 @@ anthropic>=0.18.0
 
 # Telegram Bot
 python-telegram-bot>=20.7
+# SOCKS5 proxy support for python-telegram-bot
+httpx[socks]>=0.25.0
 
 # Config
 PyYAML>=6.0

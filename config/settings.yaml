@@ -21,22 +21,22 @@ settings:
 
   # LLM 配置（可替换）
   llm:
-    # 默认 provider: hermes (复用 Hermes 内置凭证，本地验证用)
+    # 默认 provider: openai
     # 支持的 provider: hermes, openai, anthropic, zhipu, local
-    provider: "hermes"
+    provider: "openai"
     hermes:
       provider_name: "custom:lx"  # Hermes 中的 custom provider 名称
       model: "glm-5.2"            # Hermes 中配置的模型名
     openai:
-      api_key: "sk-xxx"           # 替换为你的 key
+      api_key: "${OPENAI_API_KEY}"
       model: "gpt-4o-mini"
       base_url: "https://api.openai.com/v1"
     zhipu:
-      api_key: "sk-xxx"
+      api_key: "${ZHIPU_API_KEY}"
       model: "glm-4-flash"
       base_url: "https://open.bigmodel.cn/api/paas/v4"
     anthropic:
-      api_key: "sk-xxx"
+      api_key: "${ANTHROPIC_API_KEY}"
       model: "claude-3-5-haiku-latest"
       base_url: "https://api.anthropic.com"
     local:
@@ -51,7 +51,7 @@ settings:
     # provider: openai_api, faster_whisper_local
     provider: "faster_whisper_local"
     openai_api:
-      api_key: "sk-xxx"
+      api_key: "${WHISPER_API_KEY}"
       model: "whisper-1"
     faster_whisper_local:
       model_size: "base"          # tiny, base, small, medium, large
@@ -60,12 +60,13 @@ settings:
 
   # Telegram Bot 配置
   telegram:
-    token: "8617166816:AAHQuMHemJYydDhgRKCuKMPE6MovagSe3-o"
-    allowed_users: [6010218360]           # 允许的 Telegram user ID
-    proxy: "socks5://127.0.0.1:10808"    # SOCKS5 代理（连接 Telegram API）
+    token: "${TELEGRAM_BOT_TOKEN}"
+    allowed_users: "${TELEGRAM_ALLOWED_USERS}" # 逗号分隔的 Telegram user ID
+    allow_all: false                      # 生产环境保持 false
+    proxy: "${TELEGRAM_PROXY}"           # 可选 SOCKS5/HTTP 代理
 
   # 代理配置（下载海外素材时使用）
   proxy:
-    enabled: true
-    http: "http://127.0.0.1:10809"
-    https: "http://127.0.0.1:10809"
+    enabled: false
+    http: "${FETCH_HTTP_PROXY}"
+    https: "${FETCH_HTTPS_PROXY}"

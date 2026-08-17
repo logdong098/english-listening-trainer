@@ -1,0 +1,14 @@
+.git
+.gitignore
+.DS_Store
+__pycache__
+*.py[cod]
+.pytest_cache
+.venv
+venv
+data
+tests
+*.db
+*.log
+.env
+config/settings.local.yaml

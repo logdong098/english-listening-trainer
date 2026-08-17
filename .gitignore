@@ -23,3 +23,9 @@ Thumbs.db
 
 # 环境变量
 .env
+
+# Container overrides
+docker-compose.override.yml
+
+# Local configuration overrides
+config/settings.local.yaml

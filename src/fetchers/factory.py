@@ -5,11 +5,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Optional
 
-import yaml
-
+from src.config import load_config, resolve_path
 from .base import BaseFetcher
 from .voa_fetcher import VOAFetcher
 from .bbc_fetcher import BBCFetcher
@@ -32,11 +30,7 @@ class FetcherFactory:
 
     def _load_settings(self) -> dict:
         if self._settings is None:
-            path = Path(self.config_path)
-            if not path.exists():
-                raise FileNotFoundError(f"配置文件不存在: {path}")
-            with open(path, "r", encoding="utf-8") as f:
-                self._settings = yaml.safe_load(f)
+            self._settings = load_config(self.config_path)
         return self._settings
 
     def get_fetcher(self, source_config: dict, stage: int) -> BaseFetcher:
@@ -65,9 +59,10 @@ class FetcherFactory:
     def get_stage_config(self, stage: int) -> dict:
         """获取指定阶段的配置"""
         settings = self._load_settings()
-        stages_path = Path("config/stages.yaml")
-        with open(stages_path, "r", encoding="utf-8") as f:
-            stages_config = yaml.safe_load(f)
+        stages_path = resolve_path(self.config_path, "config/stages.yaml")
+        with stages_path.open("r", encoding="utf-8") as file:
+            import yaml
+            stages_config = yaml.safe_load(file) or {}
 
         stage_key = f"stage{stage}"
         if stage_key not in stages_config.get("stages", {}):

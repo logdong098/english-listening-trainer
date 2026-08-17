@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from difflib import SequenceMatcher, Differ
+from difflib import SequenceMatcher
 from typing import Optional
 
 from src.llm.base import BaseLLMProvider
@@ -82,7 +82,7 @@ class DiffResult:
     def to_report(self) -> str:
         """生成可读的诊断报告（用于 Telegram 展示）"""
         lines = []
-        lines.append("📋 **听写诊断报告**")
+        lines.append("📋 听写诊断报告")
         lines.append("")
 
         # 统计
@@ -92,14 +92,14 @@ class DiffResult:
 
         # 漏听
         if self.missing_words:
-            lines.append("🔇 **你漏听了:**")
+            lines.append("🔇 你漏听了:")
             for w in self.missing_words:
                 lines.append(f"  • {w.word}" + (f" _(上下文: {w.context})_" if w.context else ""))
             lines.append("")
 
         # 错听
         if self.wrong_words:
-            lines.append("❌ **你听错了:**")
+            lines.append("❌ 你听错了:")
             for w in self.wrong_words:
                 line = f"  • {w.learner} → {w.correct}"
                 if w.possible_reason:
@@ -109,21 +109,21 @@ class DiffResult:
 
         # 连读
         if self.connected_speech_issues:
-            lines.append("🔗 **连读问题:**")
+            lines.append("🔗 连读问题:")
             for c in self.connected_speech_issues:
                 lines.append(f"  • {c.phrase}: {c.issue}")
             lines.append("")
 
         # 语法
         if self.grammar_focus:
-            lines.append("📐 **重点语法:**")
+            lines.append("📐 重点语法:")
             for g in self.grammar_focus:
                 lines.append(f"  • {g.pattern}: {g.note}")
             lines.append("")
 
         # 口语建议
         if self.speaking_suggestions:
-            lines.append("🗣 **口语替换建议:**")
+            lines.append("🗣 口语替换建议:")
             for s in self.speaking_suggestions:
                 lines.append(f"  • {s.original}")
                 for alt in s.alternatives:
@@ -162,7 +162,12 @@ class DiffChecker:
         result = self._word_level_diff(correct_text, learner_text)
 
         # 第二层: LLM 深度诊断（连读/语法/口语建议）
-        llm_result = self._llm_diagnosis(correct_text, learner_text)
+        try:
+            llm_result = self._llm_diagnosis(correct_text, learner_text)
+        except Exception as exc:
+            # The deterministic diff is still useful when the model is down.
+            result.overall_feedback = f"LLM 深度诊断暂不可用，已返回基础对比结果：{exc}"
+            return result
 
         # 合并结果
         result.connected_speech_issues = llm_result.connected_speech_issues
@@ -186,9 +191,8 @@ class DiffChecker:
 
     def _tokenize(self, text: str) -> list[str]:
         """简单分词: 按空格和标点拆分，保留单词，转小写"""
-        # 提取单词（含连字符和撇号）
-        words = re.findall(r"[a-zA-Z']+|[^\sa-zA-Z']+", text)
-        return [w.lower() if w[0].isalpha() else w for w in words]
+        # 标点不应影响单词数；连字符和撇号保留为单词内部字符。
+        return re.findall(r"[a-z]+(?:['-][a-z]+)*", text.lower())
 
     def _word_level_diff(self, correct_text: str, learner_text: str) -> DiffResult:
         """词级对齐 diff"""
@@ -214,16 +218,15 @@ class DiffChecker:
                         result.missing_words.append(MissingWord(word=word, context=context))
             elif tag == "replace":
                 # correct 和 learner 不同 → 错听
-                for i, j in zip(range(i1, i2), range(j1, j2)):
-                    correct_word = correct_words[i]
-                    learner_word = learner_words[j]
-                    if correct_word[0].isalpha() and learner_word[0].isalpha():
+                for offset in range(max(i2 - i1, j2 - j1)):
+                    correct_word = correct_words[i1 + offset] if i1 + offset < i2 else ""
+                    learner_word = learner_words[j1 + offset] if j1 + offset < j2 else ""
+                    if correct_word and learner_word:
                         result.wrong_words.append(WrongWord(
                             learner=learner_word,
                             correct=correct_word,
                         ))
-                        result.correct_word_count += 0  # 错听的词不算正确
-                    elif correct_word[0].isalpha():
+                    elif correct_word:
                         result.missing_words.append(MissingWord(word=correct_word))
 
             # insert (learner 多写的) 暂不处理

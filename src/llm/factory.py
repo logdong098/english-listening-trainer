@@ -17,11 +17,9 @@
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Optional
 
-import yaml
-
+from src.config import load_config
 from .base import BaseLLMProvider
 from .openai_provider import OpenAIProvider
 from .anthropic_provider import AnthropicProvider
@@ -57,11 +55,7 @@ class LLMFactory:
     def _load_config(self) -> dict:
         """加载配置文件"""
         if self._config is None:
-            path = Path(self.config_path)
-            if not path.exists():
-                raise FileNotFoundError(f"配置文件不存在: {path}")
-            with open(path, "r", encoding="utf-8") as f:
-                self._config = yaml.safe_load(f)
+            self._config = load_config(self.config_path)
         return self._config
 
     def get_provider(self, provider_name: str = None) -> BaseLLMProvider:

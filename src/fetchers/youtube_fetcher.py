@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Optional
 
 from .base import BaseFetcher, Material
+from src.storage.file_manager import safe_stem
 
 
 class YouTubeFetcher(BaseFetcher):
@@ -50,7 +51,10 @@ class YouTubeFetcher(BaseFetcher):
             parts = line.split("\t")
             title = parts[0] if len(parts) > 0 else ""
             video_url = parts[1] if len(parts) > 1 else ""
-            duration = int(parts[2]) if len(parts) > 2 and parts[2] != "NA" else 0
+            try:
+                duration = int(float(parts[2])) if len(parts) > 2 and parts[2] not in {"NA", "", "None"} else 0
+            except ValueError:
+                duration = 0
             items.append({
                 "title": title,
                 "url": video_url,
@@ -72,22 +76,9 @@ class YouTubeFetcher(BaseFetcher):
             raise ValueError("素材 item 缺少 url")
 
         Path(audio_dir).mkdir(parents=True, exist_ok=True)
-        title_safe = re.sub(r'[^\w\-]', '_', item.get("title", "youtube_audio"))[:80]
+        title_safe = safe_stem(item.get("title", "youtube_audio"), url)
         output_template = str(Path(audio_dir) / f"{title_safe}.%(ext)s")
 
-        # yt-dlp 下载音频 + 字幕
-        cmd = [
-            "yt-dlp",
-            "-f", "bestaudio[ext=m4a]/bestaudio/best",
-            "-x", "--audio-format", "mp3",
-            "-o", output_template,
-            # 下载字幕: 优先人工字幕，其次自动字幕
-            "--write-subs", "--write-auto-subs",
-            "--sub-langs", "en",
-            "--sub-format", "vtt/srt/best",
-            "--skip-download",  # 先只下载字幕试试？不，我们也要音频
-        ]
-        # 移除 --skip-download，实际需要下载音频
         cmd = [
             "yt-dlp",
             "-f", "bestaudio[ext=m4a]/bestaudio/best",
@@ -104,7 +95,10 @@ class YouTubeFetcher(BaseFetcher):
         if proxy_args:
             cmd.extend(["--proxy", proxy_args.get("https", "")])
 
-        result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        except FileNotFoundError as exc:
+            raise RuntimeError("未找到 yt-dlp，请先安装 yt-dlp 命令；音频转换还需要 ffmpeg") from exc
         if result.returncode != 0:
             raise RuntimeError(f"yt-dlp 下载失败: {result.stderr}")
 
@@ -117,6 +111,8 @@ class YouTubeFetcher(BaseFetcher):
                 if Path(alt_path).exists():
                     audio_path = alt_path
                     break
+        if not Path(audio_path).exists():
+            raise RuntimeError("yt-dlp 执行成功，但未找到下载后的音频文件")
 
         # 解析字幕文件
         transcript = ""

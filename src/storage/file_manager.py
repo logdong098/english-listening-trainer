@@ -6,8 +6,18 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import re
 from pathlib import Path
 from typing import Optional
+
+
+def safe_stem(title: str, source: str = "", max_length: int = 70) -> str:
+    """Create a stable, collision-resistant filename stem."""
+    stem = re.sub(r"[^\w\-]+", "_", title, flags=re.UNICODE).strip("_")
+    stem = stem[:max_length] or "lesson"
+    digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:10] if source else "local"
+    return f"{stem}_{digest}"
 
 
 class FileManager:

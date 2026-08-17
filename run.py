@@ -1,7 +1,7 @@
 """入口文件——统一 CLI 入口
 
 用法:
-    python run.py fetch       # 获取今日素材并处理
+    python run.py fetch [stage]  # 获取今日素材并处理
     python run.py bot          # 启动 Telegram Bot
     python run.py test-llm     # 测试 LLM 连通性
     python run.py test-diff    # 测试听写 Diff 功能
@@ -12,16 +12,18 @@ from __future__ import annotations
 
 import sys
 import os
+from pathlib import Path
 
 # 将项目根目录加入 Python path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+PROJECT_ROOT = Path(__file__).resolve().parent
+CONFIG_PATH = PROJECT_ROOT / "config" / "settings.yaml"
 
-def cmd_fetch():
+
+def cmd_fetch(stage_override: int | None = None):
     """获取今日素材并处理"""
-    import yaml
-    from pathlib import Path
-
+    from src.config import load_config, resolve_path
     from src.fetchers.factory import FetcherFactory
     from src.llm.factory import LLMFactory
     from src.pipeline.pipeline import Pipeline
@@ -29,32 +31,41 @@ def cmd_fetch():
     from src.storage.file_manager import FileManager
 
     # 加载配置
-    with open("config/settings.yaml", "r", encoding="utf-8") as f:
-        settings = yaml.safe_load(f)["settings"]
+    config = load_config(CONFIG_PATH)
+    settings = config["settings"]
 
-    current_stage = int(settings.get("current_stage", 1))
+    db_path = resolve_path(CONFIG_PATH, settings["database"]["path"])
+    db = Database(str(db_path))
+
+    configured_stage = db.get_setting("current_stage", str(settings.get("current_stage", 1)))
+    current_stage = int(stage_override or configured_stage)
     print(f"📍 当前阶段: Stage {current_stage}")
 
     # 初始化模块
-    fetcher_factory = FetcherFactory()
+    fetcher_factory = FetcherFactory(str(CONFIG_PATH))
     stage_config = fetcher_factory.get_stage_config(current_stage)
-    llm = LLMFactory().get_provider()
+    llm = LLMFactory(str(CONFIG_PATH)).get_provider()
     pipeline = Pipeline(llm)
-    db = Database(settings["database"]["path"])
-    fm = FileManager(settings["data"]["data_dir"])
+    FileManager(str(resolve_path(CONFIG_PATH, settings["data"]["data_dir"])))
 
-    # 获取第一个 source
+    # 依次尝试配置中的来源，避免单个 RSS/频道失效导致当天无法抓取。
     sources = stage_config.get("sources", [])
     if not sources:
         print(f"⚠️ Stage {current_stage} 没有配置素材源")
         return
 
-    source = sources[0]
-    fetcher = fetcher_factory.get_fetcher(source, current_stage)
-
-    # 1. 获取素材列表
-    print(f"\n📡 正在从 {source.get('type', '')} 获取素材列表...")
-    items = fetcher.fetch_list(limit=1)
+    fetcher = None
+    items = []
+    for source in sources:
+        print(f"\n📡 正在从 {source.get('type', '')} 获取素材列表...")
+        try:
+            candidate_fetcher = fetcher_factory.get_fetcher(source, current_stage)
+            items = candidate_fetcher.fetch_list(limit=1)
+            if items:
+                fetcher = candidate_fetcher
+                break
+        except Exception as exc:
+            print(f"⚠️ 来源不可用，尝试下一个来源: {exc}")
     if not items:
         print("⚠️ 没有获取到素材")
         return
@@ -64,7 +75,7 @@ def cmd_fetch():
 
     # 2. 下载素材
     print("\n⬇️  正在下载音频和字幕...")
-    audio_dir = settings["data"]["audio_dir"]
+    audio_dir = str(resolve_path(CONFIG_PATH, settings["data"]["audio_dir"]))
     material = fetcher.download(item, audio_dir)
     print(f"✅ 音频: {material.audio_path}")
     print(f"✅ 字幕: {material.transcript_source} ({len(material.transcript)} 字符)")
@@ -90,7 +101,8 @@ def cmd_fetch():
         return
 
     # 5. 保存课程包
-    lesson_path = lesson.save(settings["data"]["lesson_dir"])
+    lesson_dir = str(resolve_path(CONFIG_PATH, settings["data"]["lesson_dir"]))
+    lesson_path = lesson.save(lesson_dir)
     print(f"✅ 课程包已保存: {lesson_path}")
 
     # 6. 保存到数据库
@@ -103,6 +115,12 @@ def cmd_fetch():
         transcript_source=lesson.transcript_source,
         status=lesson.status,
     )
+    expressions = [
+        expression
+        for sentence in (lesson.analysis or {}).get("sentences", [])
+        for expression in sentence.get("expressions", [])
+    ]
+    db.save_review_items(lesson_id, expressions)
     print(f"✅ 课程记录已保存 (ID: {lesson_id})")
 
     # 7. 输出摘要
@@ -120,7 +138,7 @@ def cmd_fetch():
 def cmd_bot():
     """启动 Telegram Bot"""
     from src.bot.telegram_bot import EnglishTrainerBot
-    bot = EnglishTrainerBot()
+    bot = EnglishTrainerBot(str(CONFIG_PATH))
     bot.run()
 
 
@@ -128,7 +146,7 @@ def cmd_test_llm():
     """测试 LLM 连通性"""
     from src.llm.factory import LLMFactory
 
-    factory = LLMFactory()
+    factory = LLMFactory(str(CONFIG_PATH))
     providers = factory.list_providers()
     print(f"支持的 LLM providers: {providers}")
 
@@ -165,7 +183,7 @@ def cmd_test_diff():
     print()
 
     try:
-        llm = LLMFactory().get_provider()
+        llm = LLMFactory(str(CONFIG_PATH)).get_provider()
         checker = DiffChecker(llm)
         result = checker.check(correct, learner)
         print(result.to_report())
@@ -177,14 +195,13 @@ def cmd_test_diff():
 
 def cmd_status():
     """查看当前状态"""
-    import yaml
+    from src.config import load_config, resolve_path
     from src.storage.database import Database
 
-    with open("config/settings.yaml", "r", encoding="utf-8") as f:
-        settings = yaml.safe_load(f)["settings"]
+    settings = load_config(CONFIG_PATH)["settings"]
 
-    current_stage = settings.get("current_stage", 1)
-    db = Database(settings["database"]["path"])
+    db = Database(str(resolve_path(CONFIG_PATH, settings["database"]["path"])))
+    current_stage = int(db.get_setting("current_stage", str(settings.get("current_stage", 1))))
     stats = db.get_stats()
     lessons = db.list_lessons(limit=5)
 
@@ -200,12 +217,13 @@ def cmd_status():
 def main():
     if len(sys.argv) < 2:
         print(__doc__)
-        print("\n可用命令: fetch, bot, test-llm, test-diff, status")
+        print("\n可用命令: fetch [stage], bot, test-llm, test-diff, status")
         return
 
     cmd = sys.argv[1]
     if cmd == "fetch":
-        cmd_fetch()
+        stage = int(sys.argv[2]) if len(sys.argv) > 2 else None
+        cmd_fetch(stage)
     elif cmd == "bot":
         cmd_bot()
     elif cmd == "test-llm":
@@ -216,7 +234,7 @@ def main():
         cmd_status()
     else:
         print(f"未知命令: {cmd}")
-        print("可用命令: fetch, bot, test-llm, test-diff, status")
+        print("可用命令: fetch [stage], bot, test-llm, test-diff, status")
 
 
 if __name__ == "__main__":

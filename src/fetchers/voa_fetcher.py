@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Optional
 
 from .base import BaseFetcher, Material
+from src.storage.file_manager import safe_stem
 
 
 class VOAFetcher(BaseFetcher):
@@ -19,13 +20,11 @@ class VOAFetcher(BaseFetcher):
 
     def fetch_list(self, limit: int = 5) -> list[dict]:
         """通过 RSS feed 获取素材列表"""
-        import feedparser
-
         feed_url = self.config.get("feed", "")
         if not feed_url:
             raise ValueError("VOA fetcher 配置缺少 feed URL")
 
-        feed = feedparser.parse(feed_url)
+        feed = self._fetch_feed(feed_url)
         items = []
         for entry in feed.entries[:limit]:
             items.append({
@@ -71,7 +70,7 @@ class VOAFetcher(BaseFetcher):
         else:
             # 3. 下载音频
             Path(audio_dir).mkdir(parents=True, exist_ok=True)
-            title_safe = re.sub(r'[^\w\-]', '_', item.get("title", "voa_audio"))[:80]
+            title_safe = safe_stem(item.get("title", "voa_audio"), url)
             audio_path = str(Path(audio_dir) / f"{title_safe}.mp3")
 
             audio_resp = requests.get(audio_url, proxies=proxies or None, timeout=120,

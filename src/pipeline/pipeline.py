@@ -24,6 +24,7 @@ from src.fetchers.base import Material
 from .analyzer import TranscriptAnalyzer, AnalysisResult
 from .shadowing import ShadowingGenerator, ShadowingResult
 from .quiz import QuizGenerator, QuizResult
+from src.storage.file_manager import safe_stem
 
 
 @dataclass
@@ -60,12 +61,12 @@ class Lesson:
         """
         Path(lesson_dir).mkdir(parents=True, exist_ok=True)
         # 文件名用标题（安全化）
-        import re
-        safe_title = re.sub(r'[^\w\-]', '_', self.title)[:80] or "lesson"
-        filepath = str(Path(lesson_dir) / f"{safe_title}.json")
-        with open(filepath, "w", encoding="utf-8") as f:
+        filepath = Path(lesson_dir) / f"{safe_stem(self.title, self.source_url)}.json"
+        temporary_path = filepath.with_suffix(".json.tmp")
+        with temporary_path.open("w", encoding="utf-8") as f:
             json.dump(self.to_dict(), f, ensure_ascii=False, indent=2)
-        return filepath
+        temporary_path.replace(filepath)
+        return str(filepath)
 
     @classmethod
     def load(cls, filepath: str) -> "Lesson":
@@ -106,6 +107,7 @@ class Pipeline:
             status="processing",
         )
 
+        partial_errors = []
         try:
             # 如果没有 transcript，标记为需要 Whisper
             if not material.transcript:
@@ -117,30 +119,24 @@ class Pipeline:
             # 对于长文本，分段分析后合并
             transcript = material.transcript
             if len(transcript) > 1500:
-                analysis = self._analyze_in_chunks(transcript)
+                analysis, chunk_errors = self._analyze_in_chunks(transcript)
+                partial_errors.extend(chunk_errors)
             else:
                 analysis = self.analyzer.analyze(transcript)
             lesson.analysis = analysis.to_dict()
 
-            # 2. 生成 shadowing 版本
-            try:
-                shadowing = self.shadowing_gen.generate(transcript)
-                lesson.shadowing = shadowing.to_dict()
-            except Exception as e:
-                print(f"  ⚠️ Shadowing 生成失败: {e}")
-                from .shadowing import ShadowingResult
-                lesson.shadowing = ShadowingResult(segments=[]).to_dict()
+            # 2. Shadowing and quiz also use bounded chunks for long materials.
+            shadowing, errors = self._generate_shadowing(transcript)
+            lesson.shadowing = shadowing.to_dict()
+            partial_errors.extend(errors)
 
             # 3. 生成复述题
-            try:
-                quiz = self.quiz_gen.generate(transcript, quiz_count=quiz_count)
-                lesson.quiz = quiz.to_dict()
-            except Exception as e:
-                print(f"  ⚠️ 复述题生成失败: {e}")
-                from .quiz import QuizResult
-                lesson.quiz = QuizResult(quizzes=[]).to_dict()
+            quiz, errors = self._generate_quiz(transcript, quiz_count)
+            lesson.quiz = quiz.to_dict()
+            partial_errors.extend(errors)
 
-            lesson.status = "ready"
+            lesson.status = "partial" if partial_errors else "ready"
+            lesson.error = "; ".join(partial_errors)
 
         except Exception as e:
             lesson.status = "failed"
@@ -148,7 +144,76 @@ class Pipeline:
 
         return lesson
 
-    def _analyze_in_chunks(self, transcript: str, chunk_size: int = 800) -> AnalysisResult:
+    def _split_for_generation(self, text: str, chunk_size: int = 5000) -> list[str]:
+        """Split text on paragraph boundaries while keeping model input bounded."""
+        paragraphs = [part.strip() for part in text.split("\n") if part.strip()]
+        chunks: list[str] = []
+        current = ""
+        for paragraph in paragraphs or [text.strip()]:
+            if len(paragraph) > chunk_size:
+                if current:
+                    chunks.append(current)
+                    current = ""
+                chunks.extend(
+                    paragraph[offset:offset + chunk_size]
+                    for offset in range(0, len(paragraph), chunk_size)
+                )
+                continue
+            if current and len(current) + len(paragraph) + 1 > chunk_size:
+                chunks.append(current)
+                current = ""
+            current = f"{current}\n{paragraph}".strip()
+        if current:
+            chunks.append(current)
+        return chunks or [text[:chunk_size]]
+
+    def _generate_shadowing(self, transcript: str) -> tuple[ShadowingResult, list[str]]:
+        result = ShadowingResult(segments=[])
+        errors = []
+        for index, chunk in enumerate(self._split_for_generation(transcript), start=1):
+            try:
+                result.segments.extend(self.shadowing_gen.generate(chunk).segments)
+            except Exception as exc:
+                print(f"  ⚠️ Shadowing 第 {index} 段生成失败: {exc}")
+                errors.append(f"shadowing chunk {index}: {exc}")
+        if not result.segments and errors:
+            errors.insert(0, "shadowing: no segments generated")
+        return result, errors
+
+    def _generate_quiz(self, transcript: str, quiz_count: int) -> tuple[QuizResult, list[str]]:
+        if quiz_count <= 0:
+            return QuizResult(quizzes=[]), []
+        chunks = self._split_for_generation(transcript)
+        if len(chunks) == 1:
+            selected = [(chunks[0], quiz_count)]
+        else:
+            selected_chunks = chunks if len(chunks) <= quiz_count else [
+                chunks[index * (len(chunks) - 1) // max(quiz_count - 1, 1)]
+                for index in range(quiz_count)
+            ]
+            remaining = quiz_count
+            selected = []
+            for index, chunk in enumerate(selected_chunks):
+                slots_left = len(selected_chunks) - index
+                count = max(1, remaining - (slots_left - 1))
+                selected.append((chunk, count))
+                remaining -= count
+        result = QuizResult(quizzes=[])
+        errors = []
+        for index, (chunk, count) in enumerate(selected, start=1):
+            try:
+                generated = self.quiz_gen.generate(chunk, quiz_count=count)
+                result.quizzes.extend(generated.quizzes)
+            except Exception as exc:
+                print(f"  ⚠️ 复述题第 {index} 段生成失败: {exc}")
+                errors.append(f"quiz chunk {index}: {exc}")
+        for index, quiz in enumerate(result.quizzes, start=1):
+            quiz.id = index
+        if not result.quizzes and errors:
+            errors.insert(0, "quiz: no quizzes generated")
+        return result, errors
+
+    def _analyze_in_chunks(self, transcript: str, chunk_size: int = 800) -> tuple[AnalysisResult, list[str]]:
         """分段分析长文本，然后合并结果"""
         # 按段落分割
         paragraphs = [p.strip() for p in transcript.split('\n') if p.strip()]
@@ -183,6 +248,7 @@ class Pipeline:
         print(f"  📄 文本较长({len(transcript)}字符)，分 {len(chunks)} 段分析...")
 
         all_sentences = []
+        errors = []
         for i, chunk in enumerate(chunks):
             print(f"  分析第 {i+1}/{len(chunks)} 段 ({len(chunk)} 字符)...")
             try:
@@ -192,5 +258,8 @@ class Pipeline:
                     all_sentences.append(s)
             except Exception as e:
                 print(f"  ⚠️ 第 {i+1} 段分析失败: {e}")
+                errors.append(f"analysis chunk {i + 1}: {e}")
 
-        return AnalysisResult(sentences=all_sentences)
+        if not all_sentences and errors:
+            raise RuntimeError("所有 transcript 分段分析均失败: " + "; ".join(errors))
+        return AnalysisResult(sentences=all_sentences), errors

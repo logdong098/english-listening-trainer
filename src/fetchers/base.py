@@ -92,3 +92,20 @@ class BaseFetcher(ABC):
             "http": self.proxy["http"],
             "https": self.proxy["https"],
         }
+
+    def _fetch_feed(self, feed_url: str):
+        """Fetch an RSS feed with the same proxy and timeout policy as pages."""
+        import feedparser
+        import requests
+
+        response = requests.get(
+            feed_url,
+            proxies=self._build_proxy_args() or None,
+            timeout=30,
+            headers={"User-Agent": "EnglishListeningTrainer/1.0"},
+        )
+        response.raise_for_status()
+        feed = feedparser.parse(response.content)
+        if getattr(feed, "bozo", False) and not feed.entries:
+            raise RuntimeError(f"RSS 解析失败: {feed_url}")
+        return feed

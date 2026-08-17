@@ -13,19 +13,19 @@
 | Stage 5 | NPR / BBC Podcasts | 长篇听力 |
 | Stage 6 | YouTube 原生内容 | 日常真实口语 |
 
-## 处理流程
+## 学习闭环
 
 ```
-BBC / VOA 新闻 → 下载音频 → 获取/转录 Transcript
-    → AI 分句 → 标记生词 → 标记语法 → 提取固定表达
-    → 生成中文解释 → 生成 Shadowing 版本 → 生成复述题
+校准阶段和目标 → 先听整体 → 分段听写 → Diff 反馈
+    → 复习 5-10 个高价值表达 → Shadowing 跟读 → 脱稿复述
+    → 到期复习 → 下一篇合适难度的材料
 ```
 
 ## 学习者流程
 
 ```
-🎧 听音频 → 📝 听写 → ✅ 对比 Transcript
-    → 📚 今日 10 个表达 → 🗣 Shadowing → 🎤 复述
+🎧 先听整体 → 📝 听写并检查 → 📚 复习表达
+    → 🗣 Shadowing → 🎤 主动复述 → 🔁 间隔复习
 ```
 
 听写后自动 Diff 诊断：
@@ -37,36 +37,73 @@ BBC / VOA 新闻 → 下载音频 → 获取/转录 Transcript
 
 ## 快速开始
 
+### Docker 部署（推荐）
+
+Docker 镜像已包含 Python 依赖、`yt-dlp` 和音频转换所需的 `ffmpeg`。运行 Bot：
+
+```bash
+cp .env.example .env
+# 编辑 .env，至少填写 OPENAI_API_KEY、TELEGRAM_BOT_TOKEN
+docker compose build
+docker compose up -d
+docker compose logs -f trainer
+```
+
+运行状态检查：
+
+```bash
+docker compose exec trainer python run.py status
+```
+
+运行容器内的基础 Diff 测试：
+
+```bash
+docker compose run --rm trainer test-diff
+```
+
+`.env` 仅用于本地 Compose 运行时，不应提交到 Git；`.env.example` 可以提交并作为配置模板。
+
+抓取并生成课程包是按需执行的一次性任务：
+
+```bash
+docker compose run --rm trainer fetch 1
+```
+
+课程、音频、SQLite 数据库都保存在 Docker volume `trainer-data` 中。Bot 容器重启不会丢失学习记录。停止服务：
+
+```bash
+docker compose down
+```
+
+不要使用 `docker compose down -v`，除非确认要删除全部课程和学习数据。
+
 ### 1. 安装依赖
 
 ```bash
 pip install -r requirements.txt
+# 开发和测试环境额外安装
+pip install -r requirements-dev.txt
 ```
 
 ### 2. 配置
 
-编辑 `config/settings.yaml`：
+不要把 Token 或 API Key 写入仓库。复制配置后，通过环境变量注入凭证：
 
-```yaml
-settings:
-  current_stage: 1                    # 当前学习阶段 (1-6)
-  llm:
-    provider: "openai"                # LLM provider
-    openai:
-      api_key: "sk-your-key-here"
-      model: "gpt-4o-mini"
-  telegram:
-    token: "YOUR_BOT_TOKEN"          # 从 @BotFather 获取
-    allowed_users: []                # 空=不限制，或填 user ID
+```bash
+export OPENAI_API_KEY="..."
+export TELEGRAM_BOT_TOKEN="..."
+export TELEGRAM_ALLOWED_USERS="6010218360"
 ```
+
+在 `config/settings.yaml` 中选择 provider，并把 `allowed_users` 配置为自己的 Telegram user ID。只有明确设置 `allow_all: true` 时才允许所有用户访问。
 
 ### 3. 获取素材
 
 ```bash
-python run.py fetch
+python run.py fetch 1   # stage 可省略，默认读取配置
 ```
 
-从当前阶段的素材源下载音频 + 字幕，LLM 处理生成课程包。
+从当前阶段的素材源下载音频和字幕，生成课程包，并把表达加入间隔复习队列。多个素材源会按配置顺序自动回退。
 
 ### 4. 启动 Bot
 
@@ -94,11 +131,14 @@ python run.py status       # 查看状态
 | `/check` | 对比听写和 Transcript |
 | `/transcript` | 查看标准 Transcript |
 | `/expressions` | 今日 10 个表达 |
+| `/review` | 查看或标记到期表达复习 |
 | `/shadowing` | 跟读版本 |
 | `/quiz` | 复述题 |
 | `/stage <1-6>` | 切换学习阶段 |
 | `/stats` | 学习统计 |
 | `/cancel` | 取消当前操作 |
+
+`/today` 会展示当天的完整路线。建议按路线完成输入、输出、反馈和复习，不要只查看 Transcript。Bot 中切换阶段后，用 `python run.py fetch <阶段>` 获取对应阶段的新素材。
 
 ## 架构
 
@@ -127,8 +167,10 @@ english-listening-trainer/
 │   │   ├── quiz.py             # 复述题生成
 │   │   ├── diff_checker.py     # 听写 Diff 诊断
 │   │   └── pipeline.py         # Pipeline 编排器
+│   ├── learning/              # 日课路线和学习阶段逻辑
+│   │   └── plan.py             # 输入→输出→反馈→复习任务
 │   ├── storage/               # 存储
-│   │   ├── database.py         # SQLite (课程/听写/进度)
+│   │   ├── database.py         # SQLite (课程/听写/进度/复习队列)
 │   │   └── file_manager.py     # 文件管理
 │   └── bot/
 │       └── telegram_bot.py    # Telegram Bot 交互
@@ -138,7 +180,10 @@ english-listening-trainer/
 │   ├── lessons/               # 课程包 JSON
 │   └── trainer.db             # SQLite 数据库
 ├── run.py                     # CLI 入口
-├── requirements.txt           # Python 依赖
+├── requirements.txt           # Python 运行时依赖
+├── Dockerfile                 # 生产镜像
+├── docker-compose.yml         # Bot 服务和持久化 volume
+├── .env.example               # Docker 环境变量模板
 └── README.md
 ```
 
@@ -152,7 +197,7 @@ settings:
   llm:
     provider: "zhipu"           # 切换到智谱
     zhipu:
-      api_key: "sk-xxx"
+      api_key: "${ZHIPU_API_KEY}"
       model: "glm-4-flash"
       base_url: "https://open.bigmodel.cn/api/paas/v4"
 ```

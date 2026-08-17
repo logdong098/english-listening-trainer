@@ -1,0 +1,24 @@
+services:
+  trainer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: english-listening-trainer:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - trainer-data:/app/data
+    init: true
+    healthcheck:
+      test: ["CMD", "python", "run.py", "status"]
+      interval: 30s
+      timeout: 10s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  trainer-data:
