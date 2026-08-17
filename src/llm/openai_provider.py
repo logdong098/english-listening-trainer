@@ -21,6 +21,8 @@ class OpenAIProvider(BaseLLMProvider):
     def __init__(self, config: dict):
         super().__init__(config)
         self._client = None
+        # Some OpenAI-compatible gateways do not implement response_format.
+        self.json_mode = config.get("json_mode", True)
 
     def _get_client(self):
         """懒加载 OpenAI client"""
@@ -63,6 +65,13 @@ class OpenAIProvider(BaseLLMProvider):
         max_tokens: int = 4096,
     ) -> dict:
         """调用 OpenAI API 并使用 JSON mode"""
+        if not self.json_mode:
+            return super().chat_with_json(
+                messages,
+                temperature=temperature,
+                max_tokens=max_tokens,
+            )
+
         client = self._get_client()
 
         response = client.chat.completions.create(

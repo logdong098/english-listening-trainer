@@ -33,6 +33,7 @@ PROVIDER_REGISTRY = {
     "zhipu": OpenAIProvider,       # 智谱 GLM 使用 OpenAI 兼容格式
     "qwen": OpenAIProvider,        # 通义千问使用 OpenAI 兼容格式
     "deepseek": OpenAIProvider,    # DeepSeek 使用 OpenAI 兼容格式
+    "custom": OpenAIProvider,      # 任意 OpenAI 兼容的第三方服务
     "anthropic": AnthropicProvider,
     "local": LocalProvider,
     "hermes": HermesProvider,      # 复用 Hermes 内置凭证

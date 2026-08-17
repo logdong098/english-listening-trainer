@@ -31,6 +31,13 @@ settings:
       api_key: "${OPENAI_API_KEY}"
       model: "gpt-4o-mini"
       base_url: "https://api.openai.com/v1"
+    # 任意支持 OpenAI Chat Completions 协议的第三方服务。
+    # json_mode 设为 false 可兼容不支持 response_format 的服务。
+    custom:
+      api_key: "${CUSTOM_LLM_API_KEY}"
+      model: "your-model-name"
+      base_url: "https://your-provider.example/v1"
+      json_mode: true
     zhipu:
       api_key: "${ZHIPU_API_KEY}"
       model: "glm-4-flash"

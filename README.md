@@ -207,8 +207,41 @@ settings:
 - `zhipu` - 智谱 GLM（OpenAI 兼容）
 - `qwen` - 通义千问（OpenAI 兼容）
 - `deepseek` - DeepSeek（OpenAI 兼容）
+- `custom` - 任意 OpenAI Chat Completions 兼容的第三方 API
 - `anthropic` - Anthropic Claude
 - `local` - Ollama 本地模型
+- `hermes` - 复用 Hermes 内置的 Provider 凭据
+
+### 接入第三方 OpenAI 兼容 API
+
+在 `config/settings.yaml` 中选择 `custom`，并填写服务商提供的 API 地址和模型名：
+
+```yaml
+settings:
+  llm:
+    provider: "custom"
+    custom:
+      api_key: "${CUSTOM_LLM_API_KEY}"
+      model: "your-model-name"
+      base_url: "https://your-provider.example/v1"
+      json_mode: true
+```
+
+然后在 `.env`（Docker Compose）或运行环境变量（本地 CLI）中设置密钥：
+
+```bash
+CUSTOM_LLM_API_KEY=your-api-key
+```
+
+`base_url` 必须指向支持 OpenAI `chat/completions` 协议的 API 根路径，通常以 `/v1` 结尾。
+默认 `json_mode: true`，会请求服务端原生 JSON 输出。若第三方网关报 `response_format` 不支持，将其改为 `false`，项目会改用普通文本响应并解析其中的 JSON：
+
+```yaml
+custom:
+  json_mode: false
+```
+
+本地直接运行时需先把 `.env` 注入当前 shell，例如 `set -a; source .env; set +a`；Docker Compose 会自动读取项目根目录的 `.env`。
 
 ## Whisper 转录（后期扩展）
 
