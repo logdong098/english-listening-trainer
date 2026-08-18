@@ -21,7 +21,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 CONFIG_PATH = PROJECT_ROOT / "config" / "settings.yaml"
 
 
-def cmd_fetch(stage_override: int | None = None):
+def cmd_fetch(stage_override: int | None = None, config_path: str | Path = CONFIG_PATH):
     """获取今日素材并处理"""
     from src.config import load_config, resolve_path
     from src.fetchers.factory import FetcherFactory
@@ -30,11 +30,13 @@ def cmd_fetch(stage_override: int | None = None):
     from src.storage.database import Database
     from src.storage.file_manager import FileManager
 
+    config_path = Path(config_path).resolve()
+
     # 加载配置
-    config = load_config(CONFIG_PATH)
+    config = load_config(config_path)
     settings = config["settings"]
 
-    db_path = resolve_path(CONFIG_PATH, settings["database"]["path"])
+    db_path = resolve_path(config_path, settings["database"]["path"])
     db = Database(str(db_path))
 
     configured_stage = db.get_setting("current_stage", str(settings.get("current_stage", 1)))
@@ -42,11 +44,11 @@ def cmd_fetch(stage_override: int | None = None):
     print(f"📍 当前阶段: Stage {current_stage}")
 
     # 初始化模块
-    fetcher_factory = FetcherFactory(str(CONFIG_PATH))
+    fetcher_factory = FetcherFactory(str(config_path))
     stage_config = fetcher_factory.get_stage_config(current_stage)
-    llm = LLMFactory(str(CONFIG_PATH)).get_provider()
+    llm = LLMFactory(str(config_path)).get_provider()
     pipeline = Pipeline(llm)
-    FileManager(str(resolve_path(CONFIG_PATH, settings["data"]["data_dir"])))
+    FileManager(str(resolve_path(config_path, settings["data"]["data_dir"])))
 
     # 依次尝试配置中的来源，避免单个 RSS/频道失效导致当天无法抓取。
     sources = stage_config.get("sources", [])
@@ -75,7 +77,7 @@ def cmd_fetch(stage_override: int | None = None):
 
     # 2. 下载素材
     print("\n⬇️  正在下载音频和字幕...")
-    audio_dir = str(resolve_path(CONFIG_PATH, settings["data"]["audio_dir"]))
+    audio_dir = str(resolve_path(config_path, settings["data"]["audio_dir"]))
     material = fetcher.download(item, audio_dir)
     print(f"✅ 音频: {material.audio_path}")
     print(f"✅ 字幕: {material.transcript_source} ({len(material.transcript)} 字符)")
@@ -101,7 +103,7 @@ def cmd_fetch(stage_override: int | None = None):
         return
 
     # 5. 保存课程包
-    lesson_dir = str(resolve_path(CONFIG_PATH, settings["data"]["lesson_dir"]))
+    lesson_dir = str(resolve_path(config_path, settings["data"]["lesson_dir"]))
     lesson_path = lesson.save(lesson_dir)
     print(f"✅ 课程包已保存: {lesson_path}")
 

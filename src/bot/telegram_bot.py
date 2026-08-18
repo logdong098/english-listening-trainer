@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from pathlib import Path
 from telegram import Update, ReplyKeyboardMarkup
 from telegram.ext import (
@@ -61,6 +62,8 @@ class EnglishTrainerBot:
         # 用户状态: user_id → 当前状态
         # 状态: {"mode": "dictating", "lesson_id": 123}
         self._user_states: dict[int, dict] = {}
+        # 抓取可能需要下载音频并调用 LLM，确保同一时间只启动一次。
+        self._fetch_lock = asyncio.Lock()
 
         # LLM 实例（懒加载）
         self._llm = None
@@ -171,11 +174,25 @@ class EnglishTrainerBot:
         lesson = self.db.get_latest_lesson(stage)
 
         if not lesson:
-            await update.message.reply_text(
-                "⚠️ 今日还没有素材。\n请先运行: python run.py fetch\n"
-                "来获取并处理今日素材。"
-            )
-            return
+            await update.message.reply_text("⏳ 今日还没有素材，正在自动抓取，请稍候……")
+            async with self._fetch_lock:
+                # 另一个用户可能已经在等待锁时完成了抓取。
+                lesson = self.db.get_latest_lesson(stage)
+                if not lesson:
+                    try:
+                        from run import cmd_fetch
+
+                        await asyncio.to_thread(cmd_fetch, stage, self.config_path)
+                    except Exception as exc:
+                        # 详细错误已由 CLI 流程输出到容器日志，避免把内部信息暴露给用户。
+                        print(f"⚠️ 自动抓取今日素材失败: {exc}")
+                    lesson = self.db.get_latest_lesson(stage)
+
+            if not lesson:
+                await update.message.reply_text(
+                    "❌ 今日素材自动抓取失败，请稍后重试 /today。"
+                )
+                return
 
         # 发送音频
         audio_path = lesson.get("audio_path", "")

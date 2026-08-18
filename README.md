@@ -126,7 +126,7 @@ python run.py status       # 查看状态
 | 命令 | 功能 |
 |------|------|
 | `/start` | 开始 |
-| `/today` | 获取今日素材（音频） |
+| `/today` | 获取今日素材（没有素材时会自动抓取并处理） |
 | `/dictate` | 开始听写（直接发文本） |
 | `/check` | 对比听写和 Transcript |
 | `/transcript` | 查看标准 Transcript |
@@ -138,7 +138,7 @@ python run.py status       # 查看状态
 | `/stats` | 学习统计 |
 | `/cancel` | 取消当前操作 |
 
-`/today` 会展示当天的完整路线。建议按路线完成输入、输出、反馈和复习，不要只查看 Transcript。Bot 中切换阶段后，用 `python run.py fetch <阶段>` 获取对应阶段的新素材。
+`/today` 会展示当天的完整路线；如果当前阶段还没有素材，Bot 会自动抓取并处理。建议按路线完成输入、输出、反馈和复习，不要只查看 Transcript。`python run.py fetch <阶段>` 仍可用于手动预抓取指定阶段的素材。
 
 ## 架构
 
